@@ -98,9 +98,11 @@ export async function homologateMatchSheetAction(
 
   // 6. Purga atómica canónica de la caché server-side de Next.js App Router
   revalidatePath('/', 'page');
+  revalidatePath('/fixture', 'page');
   revalidatePath('/posiciones', 'page');
   revalidatePath('/partidos', 'page');
   revalidatePath('/admin/competencias', 'layout');
+  revalidatePath('/admin/designaciones', 'page');
   revalidatePath(`/vivo/${matchId}`, 'page');
   revalidatePath(`/partido/${matchId}`, 'page');
 

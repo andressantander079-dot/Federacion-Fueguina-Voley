@@ -777,10 +777,11 @@ export default function OfficialMatchSheet({ redirectAfterSubmit, readOnly = fal
                 scheduled_time,
                 round,
                 court_name,
+                cantidad_sets,
                 home_team:teams!home_team_id(id, name, shield_url),
                 away_team:teams!away_team_id(id, name, shield_url),
                 category:categories(id, name),
-                tournament:tournaments!tournament_id(gender)
+                tournament:tournaments!tournament_id(gender, best_of_sets)
             `).eq('id', matchId).single();
 
             if (error) {
@@ -896,7 +897,8 @@ export default function OfficialMatchSheet({ redirectAfterSubmit, readOnly = fal
                 const catName = catInfo?.name || '';
                 const is5SetsCategory = catName.includes('16') || catName.includes('18') || catName.toLowerCase().includes('mayor') || catName.toLowerCase().includes('primera');
                 const defaultCategorySets = is5SetsCategory ? 5 : 3;
-                const fetchedBestOfSets = tournInfo?.best_of_sets || defaultCategorySets;
+                // Precedencia estricta: cantidad_sets del partido (ej. Play-Off BO5/BO3) > best_of_sets del torneo > default por categoría
+                const fetchedBestOfSets = data.cantidad_sets || tournInfo?.best_of_sets || defaultCategorySets;
 
                 // ✅ Regla: siempre arrancar desde Set 1 si el partido NO fue iniciado todavía.
                 // Solo restaurar estado previo si el partido está live o suspendido (en curso).
@@ -954,6 +956,7 @@ export default function OfficialMatchSheet({ redirectAfterSubmit, readOnly = fal
             const fetchState = async () => {
                 const { data } = await supabase.from('matches').select(`
                     sheet_data,
+                    cantidad_sets,
                     tournament:tournaments!tournament_id(best_of_sets)
                 `).eq('id', matchId).single();
                 if (data?.sheet_data) {
@@ -963,7 +966,7 @@ export default function OfficialMatchSheet({ redirectAfterSubmit, readOnly = fal
                         return itemData;
                     };
                     const tournInfo = getJoinData(data.tournament);
-                    const fetchedBestOfSets = tournInfo?.best_of_sets || 3;
+                    const fetchedBestOfSets = data.cantidad_sets || tournInfo?.best_of_sets || 3;
                     hydrateMatchState(data.sheet_data, fetchedBestOfSets);
                 }
             };
@@ -1537,8 +1540,9 @@ export default function OfficialMatchSheet({ redirectAfterSubmit, readOnly = fal
         const absentName = absentTeam === 'home' ? (teamsInfo?.home.name || 'Local') : (teamsInfo?.away.name || 'Visita');
         const winnerName = winnerTeam === 'home' ? (teamsInfo?.home.name || 'Local') : (teamsInfo?.away.name || 'Visita');
 
-        // Construir resultado: 3 sets ganados por el equipo que sí se presentó, 0 al que no
-        const woSets = Array.from({ length: 3 }, (_, i) => ({
+        // Construir resultado respetando bestOfSets del partido (2-0 si es a 3 sets, 3-0 si es a 5 sets)
+        const woTargetSets = Math.ceil(bestOfSets / 2);
+        const woSets = Array.from({ length: woTargetSets }, (_, i) => ({
             number: i + 1,
             home: winnerTeam === 'home' ? 25 : 0,
             away: winnerTeam === 'away' ? 25 : 0,
@@ -1548,12 +1552,12 @@ export default function OfficialMatchSheet({ redirectAfterSubmit, readOnly = fal
         // Setear estado final
         setAllState({
             sets: woSets,
-            currentSetIdx: 2,
+            currentSetIdx: woTargetSets - 1,
         });
         setMatchStatus('finished');
 
         // Observaciones automáticas + lo que escribió el árbitro
-        const autoObs = `[W.O.] ${absentName} no se presentó al partido. Resultado por W.O.: ${winnerName} gana 3-0.`;
+        const autoObs = `[W.O.] ${absentName} no se presentó al partido. Resultado por W.O.: ${winnerName} gana ${woTargetSets}-0.`;
         setObservations(`${autoObs}\n\n${woObservations.trim()}`);
 
         // Actualizar estado en DB
@@ -1714,7 +1718,8 @@ export default function OfficialMatchSheet({ redirectAfterSubmit, readOnly = fal
                 metadata: {
                     category: teamsInfo?.category || 'Mayores',
                     gender: teamsInfo?.gender || 'Masculino',
-                    competition: 'Torneo Oficial'
+                    competition: 'Torneo Oficial',
+                    bestOfSets: bestOfSets
                 }
             };
 
@@ -1767,7 +1772,8 @@ export default function OfficialMatchSheet({ redirectAfterSubmit, readOnly = fal
                 metadata: {
                     category: teamsInfo?.category || 'Mayores',
                     gender: teamsInfo?.gender || 'Masculino',
-                    competition: 'Torneo Oficial'
+                    competition: 'Torneo Oficial',
+                    bestOfSets: bestOfSets
                 }
             };
 

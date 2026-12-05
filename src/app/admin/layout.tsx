@@ -23,8 +23,12 @@ export default function AdminLayout({
     useEffect(() => {
         const verifyAccess = async () => {
             try {
-                const { data: { user } } = await supabase.auth.getUser()
-                if (!user) {
+                const { data: { user }, error: authError } = await supabase.auth.getUser()
+                if (authError || !user) {
+                    // Limpia tokens locales vencidos para evitar el bucle "Invalid Refresh Token"
+                    if (authError) {
+                        await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+                    }
                     router.push('/login')
                     return
                 }
@@ -40,8 +44,8 @@ export default function AdminLayout({
                     return
                 }
             } catch (error) {
-                console.error("Admin Auth Error:", error)
-                setAccessDenied(true)
+                await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+                router.push('/login')
             } finally {
                 setLoading(false)
             }

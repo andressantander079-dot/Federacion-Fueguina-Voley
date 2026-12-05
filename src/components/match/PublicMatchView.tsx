@@ -59,7 +59,7 @@ export default function PublicMatchView() {
                     home_team:teams!home_team_id(id, name, shield_url),
                     away_team:teams!away_team_id(id, name, shield_url),
                     category:categories(name),
-                    tournament:tournaments!tournament_id(name, gender)
+                    tournament:tournaments!tournament_id(name, gender, best_of_sets)
                 `)
                 .eq('id', matchId)
                 .single();
@@ -106,7 +106,7 @@ export default function PublicMatchView() {
                     awayColors,
                     categoryName: data.category?.name || 'Sub-14',
                     tournamentName: data.tournament?.name || 'Oficial',
-                    bestOfSets: sheet.metadata?.bestOfSets || 5,
+                    bestOfSets: data.cantidad_sets || sheet.metadata?.bestOfSets || data.tournament?.best_of_sets || 5,
                     round: data.round || 'Fecha 1',
                     date: data.scheduled_time ? formatArgentinaDateLiteral(data.scheduled_time).split(',').slice(0, 2).join(',').trim() : 'HOY',
                     time: data.scheduled_time ? formatArgentinaTimeLiteral(data.scheduled_time) : 'A CONFIRMAR',

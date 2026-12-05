@@ -252,9 +252,12 @@ export default function DesignationsPage() {
                 ${officialsSelect}
             `, { count: 'exact' });
 
-        // 1. Pestaña Pendientes vs Finalizados
+        // 1. Pestaña Pendientes vs Finalizados (Excluyendo borradores, sugeridos, cancelados y BYEs)
+        query = query.eq('es_bye', false);
         if (activeTab === 'pendientes') {
-            query = query.neq('status', 'finalizado').neq('sheet_status', 'submitted');
+            query = query
+                .in('status', ['programado', 'en_curso', 'live', 'suspendido'])
+                .neq('sheet_status', 'submitted');
         } else {
             query = query.or('status.eq.finalizado,sheet_status.eq.submitted');
         }

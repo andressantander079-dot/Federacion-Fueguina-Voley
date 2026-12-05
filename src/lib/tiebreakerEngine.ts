@@ -19,6 +19,7 @@ export interface MatchReference {
   home_score?: number;
   away_score?: number;
   round?: string;
+  es_playoff?: boolean | null;
   status: string;
   sheet_data?: {
     sets_history?: SetScoreEntry[];
@@ -115,6 +116,7 @@ export function getSafeQuotient(won: number, lost: number): number {
  * excluyendo cruces de Play-Offs o eliminatorias.
  */
 export function isRegularPhaseMatch(m: MatchReference): boolean {
+  if (m.es_playoff === true) return false;
   if (!m.round) return true;
   const lower = m.round.toLowerCase();
   return (

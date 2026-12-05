@@ -69,11 +69,14 @@ export default function MatchSheetsTable({ tournamentId, categoryId, gender }: M
                 away_score,
                 sheet_status,
                 status,
+                es_bye,
                 home_team:home_team_id(name),
                 away_team:away_team_id(name),
                 category:categories(name),
                 tournament:tournaments!inner(id, name, gender, category_id, season)
-            `);
+            `)
+            .eq('es_bye', false)
+            .in('status', ['programado', 'en_curso', 'live', 'suspendido', 'finalizado', 'finished']);
 
         if (tournamentId) {
             query = query.eq('tournament_id', tournamentId);

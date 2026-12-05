@@ -44,16 +44,18 @@ export default function AdminAgendaPage() {
             .select(`*, target_team:teams(name)`)
             .order('start_time', { ascending: true });
 
-        // Fetch Matches (to display them too)
+        // Fetch Matches (solo partidos confirmados/jugados con fecha definida)
         const { data: matches } = await supabase
             .from('matches')
             .select(`*, home_team:teams!home_team_id(name), away_team:teams!away_team_id(name)`)
+            .in('status', ['programado', 'en_curso', 'live', 'finalizado', 'suspendido'])
+            .not('scheduled_time', 'is', null)
             .order('scheduled_time', { ascending: true });
 
         // Merge
         const formattedMatches = (matches || []).map((m: any) => ({
             id: m.id,
-            title: `Partido: ${m.home_team.name} vs ${m.away_team.name}`,
+            title: `Partido: ${m.home_team?.name || 'Por definir'} vs ${m.away_team?.name || 'Por definir'}`,
             start_time: m.scheduled_time,
             type: 'partido',
             is_match: true,

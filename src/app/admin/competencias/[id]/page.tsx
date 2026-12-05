@@ -13,6 +13,7 @@ import Link from 'next/link';
 import MatchSheetsTable from '@/components/admin/MatchSheetsTable';
 import PlayoffGenerator from '@/components/admin/PlayoffGenerator';
 import { calculateStandings } from '@/lib/tournamentUtils';
+import { isPlayoffMatch, PlayoffMatchNode } from '@/lib/playoffBracket';
 import { formatArgentinaDateLiteral, formatArgentinaTimeLiteral } from '@/lib/dateUtils';
 
 export default function DetalleTorneoPage() {
@@ -26,6 +27,7 @@ export default function DetalleTorneoPage() {
    const [torneo, setTorneo] = useState<any>(null);
    const [partidosPendientes, setPartidosPendientes] = useState<any[]>([]);
    const [partidosOficiales, setPartidosOficiales] = useState<any[]>([]);
+   const [partidosPlayoff, setPartidosPlayoff] = useState<PlayoffMatchNode[]>([]);
    const [equiposInscriptos, setEquiposInscriptos] = useState<any[]>([]);
 
    const [showMetrics, setShowMetrics] = useState(false);
@@ -62,7 +64,7 @@ export default function DetalleTorneoPage() {
 
          const { data: mData } = await supabase
             .from('matches')
-            .select(`*, home_team:teams!home_team_id(name), away_team:teams!away_team_id(name), category:categories(name)`)
+            .select(`*, home_team:teams!home_team_id(id, name, shield_url), away_team:teams!away_team_id(id, name, shield_url), category:categories(name)`)
             .eq('tournament_id', id)
             .order('scheduled_time', { ascending: true });
 
@@ -100,9 +102,14 @@ export default function DetalleTorneoPage() {
          }
 
          if (mData) {
-            setPartidosPendientes(mData.filter((m: any) => m.status === 'borrador'));
-            setPartidosOficiales(mData.filter((m: any) => m.status !== 'borrador'));
-            if (tData) calcularTabla(mData.filter((m: any) => m.status !== 'borrador'), tData.point_system, listaEquipos);
+            // Separación estricta: Fase Regular (Fixture y Posiciones) vs Play-Offs (Árbol exclusivo)
+            const regulares = mData.filter((m: any) => !isPlayoffMatch(m));
+            const playoffs = mData.filter((m: any) => isPlayoffMatch(m)) as PlayoffMatchNode[];
+
+            setPartidosPlayoff(playoffs);
+            setPartidosPendientes(regulares.filter((m: any) => m.status === 'borrador'));
+            setPartidosOficiales(regulares.filter((m: any) => m.status !== 'borrador'));
+            if (tData) calcularTabla(regulares.filter((m: any) => m.status !== 'borrador'), tData.point_system, listaEquipos);
          }
 
       } catch (error: any) {
@@ -497,9 +504,11 @@ export default function DetalleTorneoPage() {
                <PlayoffGenerator 
                   tournamentId={id} 
                   categoryId={torneo.category_id}
+                  defaultBestOfSets={torneo.best_of_sets || 3}
                   tablaGeneral={tablaPosiciones} 
                   onMatchesGenerated={cargarDatos}
                   matches={partidosOficiales.concat(partidosPendientes)}
+                  playoffMatches={partidosPlayoff}
                />
             )}
 

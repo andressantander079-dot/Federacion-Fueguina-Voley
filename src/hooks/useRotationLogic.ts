@@ -3,9 +3,9 @@
 import { Player } from '@/types/match';
 
 // Feature flag: Activado por variable de entorno o automáticamente en tests
-export const USE_NEW_ROTATION = 
-    process.env.NEXT_PUBLIC_USE_NEW_ROTATION === 'true' || 
-    process.env.NODE_ENV === 'test' || 
+export const USE_NEW_ROTATION =
+    process.env.NEXT_PUBLIC_USE_NEW_ROTATION === 'true' ||
+    process.env.NODE_ENV === 'test' ||
     (typeof globalThis !== 'undefined' && (globalThis as any).__vitest_environment__);
 
 // Constants for position mapping (index <-> position_cancha)
@@ -19,7 +19,6 @@ export const migrateOldLineup = (arr: (Player | null)[]): (Player | null)[] => {
     if (baseArr.length < 6) {
         baseArr = [...baseArr, ...Array(6 - baseArr.length).fill(null)];
     }
-
     const hasPositions = baseArr.every(p => !p || p.posicion_cancha !== undefined);
     if (hasPositions) {
         const positions = baseArr.map(p => p?.posicion_cancha).filter(Boolean) as number[];

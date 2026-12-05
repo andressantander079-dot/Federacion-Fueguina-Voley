@@ -107,6 +107,7 @@ export default function PosicionesPage() {
                     away_team:teams!away_team_id(id, name, shield_url)
                 `)
         .eq('tournament_id', tournamentId)
+        .eq('es_playoff', false)
         .eq('status', 'finalizado');
 
       // 3. Traer Equipos Inscriptos (para inicializar la tabla con 0 puntos)
