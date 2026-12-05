@@ -46,6 +46,10 @@ export interface LiveMatchSheetData {
 export interface LiveMatchCandidate {
     id: string;
     status: string;
+    round?: string | null;
+    es_playoff?: boolean | null;
+    fase_playoff?: string | null;
+    cantidad_sets?: number | null;
     scheduled_time?: string | null;
     created_at?: string | null;
     home_team?: {
@@ -63,6 +67,25 @@ export interface LiveMatchCandidate {
         secondary_color?: string | null;
     } | null;
     sheet_data?: LiveMatchSheetData | null;
+}
+
+export function getLivePlayoffStageLabel(match: Pick<LiveMatchCandidate, 'fase_playoff' | 'round' | 'es_playoff'>): string | null {
+    const fase = match.fase_playoff?.toLowerCase().trim();
+    if (fase === 'octavos') return 'OCTAVOS DE FINAL';
+    if (fase === 'cuartos') return 'CUARTOS DE FINAL';
+    if (fase === 'semifinal') return 'SEMIFINAL';
+    if (fase === 'tercer_puesto') return '3ER Y 4TO PUESTO';
+    if (fase === 'final') return 'FINAL';
+
+    const round = match.round?.toLowerCase().trim();
+    if (!round) return null;
+    if (round.includes('octavos')) return 'OCTAVOS DE FINAL';
+    if (round.includes('cuartos')) return 'CUARTOS DE FINAL';
+    if (round.includes('semi')) return 'SEMIFINAL';
+    if (round.includes('3er') || round.includes('tercer')) return '3ER Y 4TO PUESTO';
+    if (round.includes('final')) return 'FINAL';
+
+    return null;
 }
 
 export function parseTimestamp(val: unknown): number | null {
@@ -103,7 +126,7 @@ export default function LiveMatchFloater() {
     const fetchLiveMatches = async () => {
         const { data, error } = await supabase
             .from('matches')
-            .select('id, status, created_at, scheduled_time, home_team:teams!home_team_id(id, name, shield_url), away_team:teams!away_team_id(id, name, shield_url), sheet_data')
+            .select('id, status, round, es_playoff, fase_playoff, cantidad_sets, created_at, scheduled_time, home_team:teams!home_team_id(id, name, shield_url), away_team:teams!away_team_id(id, name, shield_url), sheet_data')
             .in('status', ['live', 'en_curso']);
 
         if (error) console.error("Error fetching live matches floater:", error);
@@ -116,7 +139,7 @@ export default function LiveMatchFloater() {
                 const sets = sheet.sets_history || sheet.sets || [];
 
                 // 1. REGLA DE CIERRE DEPORTIVO: Si un equipo ya alcanzó los sets reglamentarios para ganar
-                const bestOf = sheet.metadata?.bestOfSets || 5;
+                const bestOf = match.cantidad_sets || sheet.metadata?.bestOfSets || 5;
                 const targetSets = Math.ceil(bestOf / 2);
                 
                 const setsWonHome = sets.filter((s) => s.finished && ((s.home ?? s.score_home ?? 0) > (s.away ?? s.score_away ?? 0))).length;
@@ -219,6 +242,7 @@ export default function LiveMatchFloater() {
 
                         const homeColors = resolveTeamColors(match.home_team?.name || 'Local', match.home_team, sheet.teamColors?.home, true);
                         const awayColors = resolveTeamColors(match.away_team?.name || 'Visita', match.away_team, sheet.teamColors?.away, false, homeColors.primary);
+                        const stageLabel = getLivePlayoffStageLabel(match);
 
                         return (
                             <Link key={match.id} href={`/vivo/${match.id}`} className="group block">
@@ -278,12 +302,17 @@ export default function LiveMatchFloater() {
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center justify-between text-[9px] font-bold text-zinc-400 uppercase border-t border-zinc-800/60 pt-1 mt-0.5">
-                                            <span className="text-red-500 font-black tracking-widest flex items-center gap-1">
+                                        <div className="flex items-center justify-between gap-2 text-[9px] font-bold text-zinc-400 uppercase border-t border-zinc-800/60 pt-1.5 mt-0.5">
+                                            <span className="text-red-500 font-black tracking-widest flex items-center gap-1 shrink-0">
                                                 <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
                                                 EN VIVO
                                             </span>
-                                            <span>Set {setNum}</span>
+                                            {stageLabel && (
+                                                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-400 font-black tracking-wider truncate text-[8.5px]">
+                                                    {stageLabel}
+                                                </span>
+                                            )}
+                                            <span className="shrink-0">Set {setNum}</span>
                                         </div>
 
                                     </div>

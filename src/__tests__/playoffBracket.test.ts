@@ -6,6 +6,7 @@ import {
 } from '@/lib/playoffBracket';
 import { calculateStandings } from '@/lib/tournamentUtils';
 import { translateSupabaseError } from '@/lib/supabaseErrorTranslator';
+import { getLivePlayoffStageLabel } from '@/components/home/LiveMatchFloater';
 
 const makeTeams = (count: number) =>
   Array.from({ length: count }, (_, i) => ({
@@ -251,5 +252,14 @@ describe('Motor de Tournament Bracket (Play-Offs)', () => {
     });
     expect(tokenRes.isAuthError).toBe(true);
     expect(tokenRes.message).toContain('Volvé a iniciar sesión');
+  });
+
+  it('muestra la etiqueta de etapa de Play-Off correcta para el cartel En Vivo del Home', () => {
+    expect(getLivePlayoffStageLabel({ fase_playoff: 'octavos', round: 'Octavos de Final - Llave 1' })).toBe('OCTAVOS DE FINAL');
+    expect(getLivePlayoffStageLabel({ fase_playoff: 'cuartos', round: 'Cuartos de Final - Llave 2' })).toBe('CUARTOS DE FINAL');
+    expect(getLivePlayoffStageLabel({ fase_playoff: 'semifinal', round: 'Semifinales - Llave 1' })).toBe('SEMIFINAL');
+    expect(getLivePlayoffStageLabel({ fase_playoff: 'tercer_puesto', round: '3er y 4to Puesto' })).toBe('3ER Y 4TO PUESTO');
+    expect(getLivePlayoffStageLabel({ fase_playoff: 'final', round: 'Final' })).toBe('FINAL');
+    expect(getLivePlayoffStageLabel({ fase_playoff: null, round: 'Fecha 5' })).toBeNull();
   });
 });
