@@ -31,12 +31,12 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
     } = useRotationLogic();
 
     const [bestOfSets, setBestOfSets] = useState<number>(initialState?.bestOfSets || 3);
-    
+
     // Consolidated atomic state object
     const [matchState, setMatchState] = useState<Omit<MatchState, 'bestOfSets'>>({
         sets: initialState?.sets || [{ number: 1, home: 0, away: 0, finished: false }],
         currentSetIdx: initialState?.currentSetIdx || 0,
-        posHome: USE_NEW_ROTATION 
+        posHome: USE_NEW_ROTATION
             ? migrateOldLineup(initialState?.posHome || Array(6).fill(null))
             : migrateNewLineup(initialState?.posHome || Array(6).fill(null)),
         posAway: USE_NEW_ROTATION
@@ -149,14 +149,14 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
             console.warn("Intento de sumar puntos rechazado: el descanso entre sets está en curso.");
             return;
         }
-        
+
         const currentHome = matchState.sets[matchState.currentSetIdx].home;
         const currentAway = matchState.sets[matchState.currentSetIdx].away;
-        
+
         const isBreak = bestOfSets === 5 ? matchState.currentSetIdx === 4 : matchState.currentSetIdx === 2;
         const target = isBreak ? 15 : 25;
 
-        if ((currentHome >= target && currentHome - currentAway >= 2) || 
+        if ((currentHome >= target && currentHome - currentAway >= 2) ||
             (currentAway >= target && currentAway - currentHome >= 2)) {
             alert(`El set ya ha sido ganado a los ${target} puntos con diferencia de 2. Modifique manualmente si es un error, o cierre el set.`);
             return;
@@ -209,7 +209,7 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
             for (let i = history.length - 1; i >= 0; i--) {
                 const past = JSON.parse(history[i]);
                 const pastScore = past.sets[matchState.currentSetIdx]?.[team];
-                
+
                 if (pastScore !== undefined && pastScore < currentScore) {
                     const serverBefore = past.servingTeam;
                     if (serverBefore && serverBefore !== team) {
@@ -415,7 +415,7 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
             const bench = isHome ? prev.benchHome : prev.benchAway;
 
             const nextPos = pos.map(p => p?.id === player.id ? null : p);
-            
+
             const playerCopy = { ...player };
             delete playerCopy.posicion_cancha;
             const nextBench = [...bench, playerCopy].sort((a, b) => a.number - b.number);
@@ -460,9 +460,9 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
             const homeSetsWon = nextSets.filter(s => s.finished && s.home > s.away).length;
             const awaySetsWon = nextSets.filter(s => s.finished && s.away > s.home).length;
             const targetSets = Math.ceil(bestOfSets / 2);
-            
+
             const isMatchOver = homeSetsWon >= targetSets || awaySetsWon >= targetSets;
-            
+
             if (isMatchOver || prev.currentSetIdx >= bestOfSets - 1) {
                 return {
                     ...prev,
@@ -473,7 +473,7 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
 
             // Traspaso inmediato al siguiente set
             const nextIdx = prev.currentSetIdx + 1;
-            
+
             const onCourtHome = prev.posHome.filter(p => p !== null) as Player[];
             const cleanedHome = onCourtHome.map(p => {
                 const c = { ...p };
@@ -482,7 +482,7 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
             });
             const nextBenchHome = [...prev.benchHome, ...cleanedHome];
             const uniqueHome = nextBenchHome
-                .filter((v,i,a) => a.findIndex(t => t.id === v.id) === i)
+                .filter((v, i, a) => a.findIndex(t => t.id === v.id) === i)
                 .sort((a, b) => a.number - b.number);
 
             const onCourtAway = prev.posAway.filter(p => p !== null) as Player[];
@@ -493,10 +493,10 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
             });
             const nextBenchAway = [...prev.benchAway, ...cleanedAway];
             const uniqueAway = nextBenchAway
-                .filter((v,i,a) => a.findIndex(t => t.id === v.id) === i)
+                .filter((v, i, a) => a.findIndex(t => t.id === v.id) === i)
                 .sort((a, b) => a.number - b.number);
 
-            const updatedSets = nextSets.length <= nextIdx 
+            const updatedSets = nextSets.length <= nextIdx
                 ? [...nextSets, { number: nextIdx + 1, home: 0, away: 0, finished: false }]
                 : nextSets;
 
@@ -522,10 +522,10 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
         if (matchState.currentSetIdx >= bestOfSets - 1) return;
 
         snapshot();
-        
+
         setMatchState(prev => {
             const nextIdx = prev.currentSetIdx + 1;
-            
+
             const onCourtHome = prev.posHome.filter(p => p !== null) as Player[];
             const cleanedHome = onCourtHome.map(p => {
                 const c = { ...p };
@@ -534,7 +534,7 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
             });
             const nextBenchHome = [...prev.benchHome, ...cleanedHome];
             const uniqueHome = nextBenchHome
-                .filter((v,i,a) => a.findIndex(t => t.id === v.id) === i)
+                .filter((v, i, a) => a.findIndex(t => t.id === v.id) === i)
                 .sort((a, b) => a.number - b.number);
 
             const onCourtAway = prev.posAway.filter(p => p !== null) as Player[];
@@ -545,10 +545,10 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
             });
             const nextBenchAway = [...prev.benchAway, ...cleanedAway];
             const uniqueAway = nextBenchAway
-                .filter((v,i,a) => a.findIndex(t => t.id === v.id) === i)
+                .filter((v, i, a) => a.findIndex(t => t.id === v.id) === i)
                 .sort((a, b) => a.number - b.number);
 
-            const nextSets = prev.sets.length <= nextIdx 
+            const nextSets = prev.sets.length <= nextIdx
                 ? [...prev.sets, { number: nextIdx + 1, home: 0, away: 0, finished: false }]
                 : prev.sets;
 
@@ -572,7 +572,7 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
     const canFinishSet = () => {
         const currentHome = matchState.sets[matchState.currentSetIdx].home;
         const currentAway = matchState.sets[matchState.currentSetIdx].away;
-        
+
         const isBreak = bestOfSets === 5 ? matchState.currentSetIdx === 4 : matchState.currentSetIdx === 2;
         const target = isBreak ? 15 : 25;
 
@@ -583,12 +583,12 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
         snapshot();
         setMatchState(prev => {
             const isHome = team === 'home';
-            
+
             const nextPos = courtPlayers.map((p, i) => ({
                 ...p,
                 posicion_cancha: indexToPosMap[i]
             }));
-            
+
             const cleanBench = benchPlayers.map(p => {
                 const c = { ...p };
                 delete c.posicion_cancha;
@@ -633,7 +633,7 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
         sanctionsLog: matchState.sanctionsLog,
         intermissionStartAt: matchState.intermissionStartAt,
         teamColors: matchState.teamColors,
-        
+
         // Exponer lógica de temporizador del submódulo
         timeLeft,
         isScoringBlocked,
@@ -655,16 +655,16 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
             }
             setMatchState(prev => {
                 const next = { ...prev };
-                
+
                 if (state.sets) next.sets = state.sets;
                 if (state.currentSetIdx !== undefined) next.currentSetIdx = state.currentSetIdx;
-                
+
                 if (state.posHome) {
                     next.posHome = USE_NEW_ROTATION
                         ? migrateOldLineup(state.posHome)
                         : migrateNewLineup(state.posHome);
                 }
-                
+
                 if (state.posAway) {
                     next.posAway = USE_NEW_ROTATION
                         ? migrateOldLineup(state.posAway)
@@ -674,7 +674,7 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
                 if (state.benchHome) next.benchHome = sanitizeBench(state.benchHome);
                 if (state.benchAway) next.benchAway = sanitizeBench(state.benchAway);
                 if (state.servingTeam !== undefined) next.servingTeam = state.servingTeam;
-                
+
                 // @ts-ignore
                 if (state.subsCount) next.subsCount = state.subsCount;
                 // @ts-ignore
@@ -686,7 +686,7 @@ export function useVolleyMatch(initialState?: Partial<MatchState>) {
                 if (state.sanctionsLog) next.sanctionsLog = state.sanctionsLog;
                 if (state.intermissionStartAt !== undefined) next.intermissionStartAt = state.intermissionStartAt;
                 if (state.teamColors) next.teamColors = state.teamColors;
-                
+
                 return next;
             });
         },

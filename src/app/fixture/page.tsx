@@ -9,6 +9,8 @@ import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import MatchDetailsModal from '@/components/fixture/MatchDetailsModal';
+import BracketTree from '@/components/playoffs/BracketTree';
+import { normalizePublicBracketRow, PlayoffMatchNode } from '@/lib/playoffBracket';
 
 function MatchDetailsHandler() {
     const searchParams = useSearchParams();
@@ -36,7 +38,9 @@ export default function FixturePage() {
 
   // Active Data
   const [activeTournament, setActiveTournament] = useState<any>(null);
+  const [activePhaseTab, setActivePhaseTab] = useState<'regular' | 'playoffs'>('regular');
   const [matches, setMatches] = useState<any[]>([]);
+  const [playoffMatches, setPlayoffMatches] = useState<PlayoffMatchNode[]>([]);
   const [venues, setVenues] = useState<any[]>([]);
   const [sponsors, setSponsors] = useState<any[]>([]);
   const [loadingDetails, setLoadingDetails] = useState(false);
@@ -117,25 +121,30 @@ export default function FixturePage() {
   async function fetchTournamentDetails(tournamentId: string, pointSystem: string) {
     setLoadingDetails(true);
     try {
-      // Fetch Matches
-      const { data: mData } = await supabase
-        .from('matches')
-        .select('*, home_team:teams!home_team_id(name, shield_url), away_team:teams!away_team_id(name, shield_url)')
-        .eq('tournament_id', tournamentId)
-        .neq('status', 'borrador') // Don't show drafts
-        .neq('status', 'cancelado') // Don't show canceled matches
-        .order('scheduled_time', { ascending: true });
+      // 1. Fetch Fase Regular (estrictamente es_playoff = false) y 2. Fetch Árbol Público de Playoffs
+      const [{ data: mData }, { data: pData }] = await Promise.all([
+        supabase
+          .from('matches')
+          .select('*, home_team:teams!home_team_id(name, shield_url), away_team:teams!away_team_id(name, shield_url)')
+          .eq('tournament_id', tournamentId)
+          .eq('es_playoff', false)
+          .neq('status', 'borrador')
+          .neq('status', 'sugerido')
+          .neq('status', 'cancelado')
+          .order('scheduled_time', { ascending: true }),
+        supabase
+          .from('public_playoff_bracket_view')
+          .select('*')
+          .eq('tournament_id', tournamentId)
+          .order('ronda_playoff_numero', { ascending: true })
+          .order('orden_llave', { ascending: true }),
+      ]);
 
-      // Fetch Teams for Standings
-      const { data: equiposRel } = await supabase
-        .from('tournament_teams')
-        .select('team_id, team:teams(id, name, shield_url)')
-        .eq('tournament_id', tournamentId);
-
-      const teams = equiposRel ? equiposRel.map((r: any) => r.team) : [];
-
-      if (mData) {
-        setMatches(mData);
+      setMatches(mData || []);
+      const normalizedPlayoffs = (pData || []).map((row: any) => normalizePublicBracketRow(row));
+      setPlayoffMatches(normalizedPlayoffs);
+      if (normalizedPlayoffs.length === 0) {
+        setActivePhaseTab('regular');
       }
     } catch (error) {
       console.error("Error loading details:", error);
@@ -265,9 +274,84 @@ export default function FixturePage() {
         {/* CONTENT AREA */}
         <div className="relative z-10">
           {activeTournament ? (
-            <div className="max-w-4xl mx-auto">
+            <div className={activePhaseTab === 'playoffs' ? 'w-full' : 'max-w-4xl mx-auto'}>
 
-              {/* FIXTURE LIST */}
+              {/* SWITCHER FASE REGULAR vs PLAYOFFS (LLAVES) */}
+              <div className="max-w-4xl mx-auto mb-8 flex items-center justify-center">
+                <div className="inline-flex bg-white dark:bg-zinc-900 p-1.5 rounded-2xl border border-slate-200 dark:border-white/10 shadow-sm gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setActivePhaseTab('regular')}
+                    className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition flex items-center gap-2 ${
+                      activePhaseTab === 'regular'
+                        ? 'bg-tdf-blue text-white shadow-md'
+                        : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Calendar size={15} /> Fase Regular
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActivePhaseTab('playoffs')}
+                    className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition flex items-center gap-2 ${
+                      activePhaseTab === 'playoffs'
+                        ? 'bg-tdf-orange text-white shadow-md'
+                        : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Trophy size={15} /> Playoffs (Llaves)
+                    {playoffMatches.length > 0 && (
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${
+                          activePhaseTab === 'playoffs'
+                            ? 'bg-white/20 text-white'
+                            : 'bg-tdf-orange/15 text-tdf-orange'
+                        }`}
+                      >
+                        Activo
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {activePhaseTab === 'playoffs' ? (
+                playoffMatches.length > 0 ? (
+                  <div className="bg-white/80 dark:bg-zinc-950/70 backdrop-blur-md rounded-3xl p-4 sm:p-6 lg:p-8 border border-slate-200 dark:border-zinc-800 shadow-sm">
+                    <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-zinc-800 pb-4">
+                      <div>
+                        <span className="text-[10px] font-black uppercase tracking-widest text-tdf-orange block">
+                          Fase Eliminatoria
+                        </span>
+                        <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+                          {activeTournament.name} · Cuadro de Play-Offs
+                        </h2>
+                      </div>
+                      <span className="text-xs text-slate-500 dark:text-zinc-400">
+                        Tocá un partido finalizado para ver sus parciales y planilla resumen
+                      </span>
+                    </div>
+                    <BracketTree
+                      matches={playoffMatches}
+                      mode="public"
+                      onOpenMatchDetails={(matchId) =>
+                        router.push(`${pathname}?match_details=${matchId}`, { scroll: false })
+                      }
+                    />
+                  </div>
+                ) : (
+                  <div className="max-w-4xl mx-auto bg-white dark:bg-zinc-900 rounded-2xl p-12 text-center shadow-sm border border-slate-200 dark:border-white/5">
+                    <Trophy className="mx-auto text-slate-300 dark:text-zinc-700 w-16 h-16 mb-4" />
+                    <h3 className="text-xl font-bold text-slate-700 dark:text-slate-300">
+                      Play-Offs aún no publicados
+                    </h3>
+                    <p className="text-slate-500 dark:text-slate-400 mt-2 text-sm max-w-md mx-auto">
+                      Las llaves eliminatorias de {activeTournament.name} aparecerán aquí una vez que la Federación confirme los cruces.
+                    </p>
+                  </div>
+                )
+              ) : (
+              /* FIXTURE LIST */
               <div className="space-y-6">
                 {(() => {
                   const renderItems: any[] = [];
@@ -401,6 +485,7 @@ export default function FixturePage() {
                   );
                 })()}
               </div>
+              )}
 
             </div>
           ) : (

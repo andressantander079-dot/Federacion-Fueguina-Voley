@@ -35,7 +35,10 @@ export async function finishLiveMatchAction(
 
   // Purga atómica de la caché server-side de Next.js
   revalidatePath('/');
+  revalidatePath('/fixture');
+  revalidatePath('/posiciones');
   revalidatePath('/admin/competencias/[id]', 'page');
+  revalidatePath('/admin/designaciones');
   revalidatePath('/partidos');
   revalidatePath(`/vivo/${matchId}`);
   revalidatePath(`/partido/${matchId}`);
@@ -67,7 +70,10 @@ export async function forceCloseLiveMatchAction(matchId: string): Promise<{ succ
   if (error) return { success: false, error: error.message };
 
   revalidatePath('/');
+  revalidatePath('/fixture');
+  revalidatePath('/posiciones');
   revalidatePath('/admin/competencias/[id]', 'page');
+  revalidatePath('/admin/designaciones');
   revalidatePath('/partidos');
 
   return { success: true };

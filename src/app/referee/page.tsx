@@ -35,13 +35,17 @@ export default function RefereeDashboard() {
                 )
             `)
             .eq('user_id', uid)
-            .neq('match.status', 'finalizado')
+            .in('match.status', ['programado', 'en_curso', 'live', 'suspendido'])
 
         if (!error && data) {
             const validMatches = data
                 .map(item => {
                     const matchData = Array.isArray(item.match) ? item.match[0] : item.match;
-                    if (!matchData || matchData.status === 'finalizado' || matchData.sheet_status === 'submitted') {
+                    if (
+                        !matchData ||
+                        !['programado', 'en_curso', 'live', 'suspendido'].includes(matchData.status) ||
+                        matchData.sheet_status === 'submitted'
+                    ) {
                         return null;
                     }
                     return { ...item, match: matchData };

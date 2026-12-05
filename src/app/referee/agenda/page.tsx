@@ -39,7 +39,7 @@ export default function RefereeAgendaPage() {
                 )
             `)
             .eq('user_id', user.id)
-            .neq('match.status', 'finalizado')
+            .in('match.status', ['programado', 'en_curso', 'live', 'suspendido'])
 
         // 2. Fetch General Calendar Events
         const { data: eventsData } = await supabase

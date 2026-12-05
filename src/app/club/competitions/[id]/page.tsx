@@ -9,6 +9,8 @@ import MatchSheetModal from '@/components/Club/MatchSheetModal';
 import { calculateStandings, StandingRow } from '@/lib/tournamentUtils';
 import { ArrowLeft, Trophy, Calendar, FileText, Download, MapPin, Clock, AlertTriangle, ChevronDown, Check, Users, Eye } from 'lucide-react';
 import MatchSheetViewer from '@/components/admin/MatchSheetViewer';
+import BracketTree from '@/components/playoffs/BracketTree';
+import { normalizePublicBracketRow, PlayoffMatchNode } from '@/lib/playoffBracket';
 import { formatArgentinaDateNumerical, formatArgentinaTimeLiteral } from '@/lib/dateUtils';
 
 // Helper for logos
@@ -42,9 +44,10 @@ export default function CompetitionDetail() {
     const [loading, setLoading] = useState(true);
     const [tournament, setTournament] = useState<any>(null);
     const [matches, setMatches] = useState<any[]>([]);
+    const [playoffMatches, setPlayoffMatches] = useState<PlayoffMatchNode[]>([]);
     const [categories, setCategories] = useState<any[]>([]); // For modal logic
     const [standings, setStandings] = useState<StandingRow[]>([]);
-    const [activeTab, setActiveTab] = useState<'standings' | 'fixture' | 'sheets'>('standings');
+    const [activeTab, setActiveTab] = useState<'standings' | 'fixture' | 'playoffs' | 'sheets'>('standings');
     const [clubSheets, setClubSheets] = useState<any[]>([]);
     const [loadingSheets, setLoadingSheets] = useState(true);
 
@@ -68,31 +71,45 @@ export default function CompetitionDetail() {
             if (tError) throw tError;
             setTournament(t);
 
-            // 3. Matches (for Fixture & Standings) - Optimized selecting specific columns, omitting sheet_data
-            const { data: m, error: mError } = await supabase
-                .from('matches')
-                .select(`
-                    id,
-                    tournament_id,
-                    category_id,
-                    home_team_id,
-                    away_team_id,
-                    round,
-                    scheduled_time,
-                    court_name,
-                    status,
-                    home_score,
-                    away_score,
-                    set_scores,
-                    sheet_status,
-                    home_team:teams!home_team_id(id, name, shield_url),
-                    away_team:teams!away_team_id(id, name, shield_url)
-                `)
-                .eq('tournament_id', tournamentId)
-                .order('scheduled_time', { ascending: true }); // Chronological for Fixture
+            // 3. Matches (Fase Regular para Fixture & Standings) + Vista Pública de Playoffs
+            const [{ data: m, error: mError }, { data: pData }] = await Promise.all([
+                supabase
+                    .from('matches')
+                    .select(`
+                        id,
+                        tournament_id,
+                        category_id,
+                        home_team_id,
+                        away_team_id,
+                        round,
+                        es_playoff,
+                        scheduled_time,
+                        court_name,
+                        status,
+                        home_score,
+                        away_score,
+                        set_scores,
+                        sheet_status,
+                        home_team:teams!home_team_id(id, name, shield_url),
+                        away_team:teams!away_team_id(id, name, shield_url)
+                    `)
+                    .eq('tournament_id', tournamentId)
+                    .eq('es_playoff', false)
+                    .neq('status', 'borrador')
+                    .neq('status', 'sugerido')
+                    .neq('status', 'cancelado')
+                    .order('scheduled_time', { ascending: true }),
+                supabase
+                    .from('public_playoff_bracket_view')
+                    .select('*')
+                    .eq('tournament_id', tournamentId)
+                    .order('ronda_playoff_numero', { ascending: true })
+                    .order('orden_llave', { ascending: true })
+            ]);
 
             if (mError) throw mError;
             setMatches(m || []);
+            setPlayoffMatches((pData || []).map((row: any) => normalizePublicBracketRow(row)));
 
             // 4. Fetch All Categories (for Modal Logic)
             const { data: cats } = await supabase.from('categories').select('*');
@@ -197,6 +214,12 @@ export default function CompetitionDetail() {
                         className={`flex-1 py-2 rounded-lg text-sm font-bold transition flex items-center justify-center gap-2 ${activeTab === 'fixture' ? 'bg-slate-800 text-white shadow-md' : 'bg-slate-50 text-slate-500 hover:bg-slate-100'}`}
                     >
                         <Calendar size={16} /> <span className="hidden md:inline">Fixture</span>
+                    </button>
+                    <button
+                        onClick={() => setActiveTab('playoffs')}
+                        className={`flex-1 py-2 rounded-lg text-sm font-bold transition flex items-center justify-center gap-2 ${activeTab === 'playoffs' ? 'bg-tdf-orange text-white shadow-md' : 'bg-slate-50 text-slate-500 hover:bg-slate-100'}`}
+                    >
+                        <Trophy size={16} /> <span className="hidden md:inline">Playoffs</span>
                     </button>
                     <button
                         onClick={() => setActiveTab('sheets')}
@@ -327,6 +350,63 @@ export default function CompetitionDetail() {
                                     </div>
                                 </div>
                             ))
+                        )}
+                    </div>
+                )}
+
+                {/* --- TAB: PLAYOFFS --- */}
+                {activeTab === 'playoffs' && (
+                    <div className="space-y-6">
+                        {playoffMatches.length === 0 ? (
+                            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+                                <Trophy className="mx-auto text-slate-300 w-12 h-12 mb-3" />
+                                <p className="text-slate-600 font-bold">Play-Offs aún no publicados</p>
+                                <p className="text-slate-400 text-xs mt-1">
+                                    Las llaves aparecerán aquí en cuanto la Federación confirme la etapa final.
+                                </p>
+                            </div>
+                        ) : (
+                            <>
+                                {/* Acceso rápido para cargar plantel en partidos confirmados del club */}
+                                {playoffMatches.some((pm) => isMyMatch(pm) && pm.status === 'programado') && (
+                                    <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 space-y-3">
+                                        <h3 className="text-xs font-black uppercase tracking-wider text-blue-800">
+                                            Tus Próximos Partidos de Play-Off
+                                        </h3>
+                                        <div className="space-y-2">
+                                            {playoffMatches
+                                                .filter((pm) => isMyMatch(pm) && pm.status === 'programado')
+                                                .map((pm) => (
+                                                    <div key={pm.id} className="bg-white rounded-xl p-3 border border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                        <div>
+                                                            <span className="text-[10px] font-bold uppercase text-tdf-orange block">{pm.round}</span>
+                                                            <span className="text-sm font-black text-slate-800">
+                                                                {pm.home_team?.name} vs {pm.away_team?.name}
+                                                            </span>
+                                                        </div>
+                                                        <button
+                                                            onClick={() => {
+                                                                setSelectedMatchForSheet(pm);
+                                                                setIsSheetModalOpen(true);
+                                                            }}
+                                                            className="px-3.5 py-2 bg-zinc-900 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-2 hover:bg-zinc-800 transition shrink-0"
+                                                        >
+                                                            <Users size={13} /> Gestionar Plantel
+                                                        </button>
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6">
+                                    <BracketTree
+                                        matches={playoffMatches}
+                                        mode="public"
+                                        onOpenMatchDetails={(matchId) => setSelectedSheetId(matchId)}
+                                    />
+                                </div>
+                            </>
                         )}
                     </div>
                 )}

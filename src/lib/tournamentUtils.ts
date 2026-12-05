@@ -1,6 +1,7 @@
 import {
     compareFederativeStandings,
     normalizeStandingStats,
+    isRegularPhaseMatch,
     type SetScoreEntry,
     type MatchReference,
     type RawStandingInput,
@@ -30,6 +31,7 @@ export type Match = {
     } | null;
     status: string;
     round?: string;
+    es_playoff?: boolean | null;
     home_team?: { name: string };
     away_team?: { name: string };
 };
@@ -54,8 +56,11 @@ export function calculateStandings(matches: Match[], pointSystem: string, partic
         stats[p.id] = { id: p.id, name: p.name, pts: 0, pg: 0, pp: 0, setsW: 0, setsL: 0, pW: 0, pL: 0 };
     });
 
-    // Process matches
-    matches.forEach(m => {
+    // Process matches (excluyendo estrictamente partidos de Play-Offs sin alterar historial previo)
+    const regularMatches = matches.filter(m => m.es_playoff !== true);
+
+    regularMatches.forEach(m => {
+        if (!m.home_team_id || !m.away_team_id) return;
         // Ensure teams exist in stats (in case they weren't in participants list)
         if (!stats[m.home_team_id]) stats[m.home_team_id] = { id: m.home_team_id, name: m.home_team?.name || 'Unknown', pts: 0, pg: 0, pp: 0, setsW: 0, setsL: 0, pW: 0, pL: 0 };
         if (!stats[m.away_team_id]) stats[m.away_team_id] = { id: m.away_team_id, name: m.away_team?.name || 'Unknown', pts: 0, pg: 0, pp: 0, setsW: 0, setsL: 0, pW: 0, pL: 0 };
@@ -151,6 +156,6 @@ export function calculateStandings(matches: Match[], pointSystem: string, partic
     return Object.values(stats).sort((a, b) => {
         const normA = normalizeStandingStats(a);
         const normB = normalizeStandingStats(b);
-        return compareFederativeStandings(normA, normB, matches as unknown as MatchReference[]);
+        return compareFederativeStandings(normA, normB, regularMatches as unknown as MatchReference[]);
     });
 }
