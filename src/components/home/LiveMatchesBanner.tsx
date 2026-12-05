@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
 import { Radio } from 'lucide-react'
+import { getLivePlayoffStageLabel } from './LiveMatchFloater'
 
 const MAX_INACTIVE_LIVE_MS = 40 * 60 * 1000; // 40 minutos
 
@@ -14,7 +15,7 @@ export default function LiveMatchesBanner() {
     const fetchLiveMatches = async () => {
         const { data, error } = await supabase
             .from('matches')
-            .select('id, created_at, scheduled_time, home_team:teams!home_team_id(name, shield_url), away_team:teams!away_team_id(name, shield_url), sheet_data')
+            .select('id, round, es_playoff, fase_playoff, cantidad_sets, created_at, scheduled_time, home_team:teams!home_team_id(name, shield_url), away_team:teams!away_team_id(name, shield_url), sheet_data')
             .in('status', ['live', 'en_curso'])
 
         if (error) console.error("Error fetching live matches:", error);
@@ -27,7 +28,7 @@ export default function LiveMatchesBanner() {
                 const sets = sheet.sets_history || sheet.sets || [];
 
                 // 1. Filtrar partidos cuyo score final indique que un equipo ya ganó el partido
-                const bestOf = sheet.metadata?.bestOfSets || 5;
+                const bestOf = match.cantidad_sets || sheet.metadata?.bestOfSets || 5;
                 const targetSets = Math.ceil(bestOf / 2);
                 
                 const setsWonHome = sets.filter((s: any) => s.finished && ((s.home ?? s.score_home ?? 0) > (s.away ?? s.score_away ?? 0))).length;
@@ -88,13 +89,19 @@ export default function LiveMatchesBanner() {
                             const currentSet = sets.find((s: any) => !s.finished) || sets[sets.length - 1] || { home: 0, away: 0 };
                             const homePts = currentSet.home ?? currentSet.homeScore ?? currentSet.score_home ?? 0;
                             const awayPts = currentSet.away ?? currentSet.awayScore ?? currentSet.score_away ?? 0;
+                            const stageLabel = getLivePlayoffStageLabel(match);
 
                             return (
                                 <Link
                                     key={match.id}
                                     href={`/vivo/${match.id}`}
-                                    className="flex items-center gap-4 bg-zinc-900 border border-zinc-800 rounded-full px-4 py-2 hover:bg-zinc-800 transition min-w-max group"
+                                    className="flex items-center gap-3 bg-zinc-900 border border-zinc-800 rounded-full px-4 py-2 hover:bg-zinc-800 transition min-w-max group"
                                 >
+                                    {stageLabel && (
+                                        <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-400 font-black text-[9px] tracking-wider uppercase">
+                                            {stageLabel}
+                                        </span>
+                                    )}
                                     <span className="text-xs font-bold text-white uppercase group-hover:text-tdf-orange transition">{match.home_team?.name}</span>
                                     <div className="bg-black px-3 py-1 rounded text-red-500 font-mono font-black text-xs border border-zinc-800">
                                         {homePts} - {awayPts}
