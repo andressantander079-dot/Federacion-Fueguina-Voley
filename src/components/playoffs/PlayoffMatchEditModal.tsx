@@ -1,8 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Calendar, CheckCircle2, Layers, MapPin, Save, X } from 'lucide-react';
-import { PlayoffMatchNode } from '@/lib/playoffBracket';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Calendar, CheckCircle2, Layers, Lock, MapPin, Pencil, Save, X } from 'lucide-react';
+import {
+  getEligibleReplacementTeams,
+  PlayoffMatchNode,
+  PlayoffSlot,
+} from '@/lib/playoffBracket';
 import { translateSupabaseError } from '@/lib/supabaseErrorTranslator';
 
 export interface VenueOption {
@@ -10,10 +14,18 @@ export interface VenueOption {
   name: string;
 }
 
+export interface StandingTeamSummary {
+  id: string;
+  name: string;
+  pts?: number;
+}
+
 interface PlayoffMatchEditModalProps {
   match: PlayoffMatchNode | null;
   defaultBestOfSets: number;
   courtSuggestions: VenueOption[];
+  tablaGeneral?: StandingTeamSummary[];
+  allPlayoffMatches?: PlayoffMatchNode[];
   onClose: () => void;
   onSave: (payload: {
     matchId: string;
@@ -22,6 +34,10 @@ interface PlayoffMatchEditModalProps {
     cancha_id: string | null;
     cantidad_sets: 3 | 5;
     confirmNow: boolean;
+    home_team_id?: string | null;
+    seed_local?: number | null;
+    away_team_id?: string | null;
+    seed_visitante?: number | null;
   }) => Promise<void>;
 }
 
@@ -36,6 +52,8 @@ export default function PlayoffMatchEditModal({
   match,
   defaultBestOfSets,
   courtSuggestions,
+  tablaGeneral = [],
+  allPlayoffMatches = [],
   onClose,
   onSave,
 }: PlayoffMatchEditModalProps) {
@@ -43,6 +61,16 @@ export default function PlayoffMatchEditModal({
   const [courtName, setCourtName] = useState('');
   const [canchaId, setCanchaId] = useState<string | null>(null);
   const [cantidadSets, setCantidadSets] = useState<3 | 5>(defaultBestOfSets === 5 ? 5 : 3);
+
+  // Equipos editables (solo en modo Borrador)
+  const [homeTeamId, setHomeTeamId] = useState<string | null>(null);
+  const [homeTeamName, setHomeTeamName] = useState<string>('');
+  const [seedLocal, setSeedLocal] = useState<number | null>(null);
+  const [awayTeamId, setAwayTeamId] = useState<string | null>(null);
+  const [awayTeamName, setAwayTeamName] = useState<string>('');
+  const [seedVisitante, setSeedVisitante] = useState<number | null>(null);
+  const [editingTeamSlot, setEditingTeamSlot] = useState<PlayoffSlot | null>(null);
+
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -51,7 +79,16 @@ export default function PlayoffMatchEditModal({
     setScheduledTime(toDatetimeLocalValue(match.scheduled_time));
     setCourtName(match.court_name && match.court_name !== 'Sede a confirmar' ? match.court_name : '');
     setCanchaId(match.cancha_id ?? null);
-    setCantidadSets(match.cantidad_sets === 5 ? 5 : match.cantidad_sets === 3 ? 3 : defaultBestOfSets === 5 ? 5 : 3);
+    setCantidadSets(
+      match.cantidad_sets === 5 ? 5 : match.cantidad_sets === 3 ? 3 : defaultBestOfSets === 5 ? 5 : 3
+    );
+    setHomeTeamId(match.home_team_id ?? null);
+    setHomeTeamName(match.home_team?.name || '');
+    setSeedLocal(match.seed_local ?? null);
+    setAwayTeamId(match.away_team_id ?? null);
+    setAwayTeamName(match.away_team?.name || '');
+    setSeedVisitante(match.seed_visitante ?? null);
+    setEditingTeamSlot(null);
     setErrorMsg('');
   }, [match, defaultBestOfSets]);
 
@@ -65,10 +102,27 @@ export default function PlayoffMatchEditModal({
     };
   }, [match]);
 
+  const replacementOptions = useMemo(() => {
+    if (!match || !editingTeamSlot) return [];
+    return getEligibleReplacementTeams({
+      tablaGeneral,
+      allPlayoffMatches,
+      targetMatch: match,
+      slot: editingTeamSlot,
+      currentHomeTeamId: homeTeamId,
+      currentAwayTeamId: awayTeamId,
+    });
+  }, [match, editingTeamSlot, tablaGeneral, allPlayoffMatches, homeTeamId, awayTeamId]);
+
   if (!match) return null;
 
-  const hasBothTeams = Boolean(match.home_team_id && match.away_team_id);
+  const isDraft = match.status === 'borrador';
   const isAlreadyConfirmed = match.status === 'programado';
+  const canEditTeams = isDraft && tablaGeneral.length > 0;
+  const hasBothTeams = Boolean(homeTeamId && awayTeamId);
+  const teamsChanged =
+    homeTeamId !== (match.home_team_id ?? null) ||
+    awayTeamId !== (match.away_team_id ?? null);
 
   const handleCourtChange = (val: string) => {
     setCourtName(val);
@@ -78,8 +132,31 @@ export default function PlayoffMatchEditModal({
     setCanchaId(matchedVenue?.id ?? null);
   };
 
+  const handleSelectReplacementTeam = (teamId: string) => {
+    if (!editingTeamSlot) return;
+    const found = replacementOptions.find((t) => t.id === teamId);
+    if (!found || found.isOpponent || found.isInOtherMatchSameRound) return;
+
+    if (editingTeamSlot === 'local') {
+      setHomeTeamId(found.id);
+      setHomeTeamName(found.name);
+      setSeedLocal(found.seed);
+    } else {
+      setAwayTeamId(found.id);
+      setAwayTeamName(found.name);
+      setSeedVisitante(found.seed);
+    }
+    setEditingTeamSlot(null);
+    setErrorMsg('');
+  };
+
   const handleSubmit = async (confirmNow: boolean) => {
     setErrorMsg('');
+
+    if (homeTeamId && awayTeamId && homeTeamId === awayTeamId) {
+      setErrorMsg('Un equipo no puede enfrentarse contra sí mismo.');
+      return;
+    }
 
     if (confirmNow) {
       if (!hasBothTeams) {
@@ -105,6 +182,14 @@ export default function PlayoffMatchEditModal({
         cancha_id: canchaId,
         cantidad_sets: cantidadSets,
         confirmNow,
+        ...(canEditTeams
+          ? {
+              home_team_id: homeTeamId,
+              seed_local: seedLocal,
+              away_team_id: awayTeamId,
+              seed_visitante: seedVisitante,
+            }
+          : {}),
       });
       onClose();
     } catch (err: any) {
@@ -145,27 +230,127 @@ export default function PlayoffMatchEditModal({
 
         {/* CONTENIDO COMPACTO (SIN SCROLL EN MÓVILES ESTÁNDAR) */}
         <div className="px-4 py-3.5 sm:p-6 space-y-3 sm:space-y-4 overflow-y-auto flex-1">
-          {/* CRUCE SUMMARY */}
-          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl px-3 py-2.5 sm:p-3.5 flex items-center justify-between gap-2.5">
-            <div className="flex-1 text-right min-w-0">
-              <span className="text-[10px] font-mono text-zinc-500 block leading-none mb-0.5">
-                {match.seed_local ? `Seed #${match.seed_local}` : 'Local'}
+          {/* CRUCE SUMMARY CON LÁPIZ PARA REEMPLAZAR EQUIPO (SOLO EN BORRADOR) */}
+          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl px-3 py-2.5 sm:p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              {/* LOCAL */}
+              <div className="flex-1 flex items-center justify-end gap-1.5 min-w-0">
+                {canEditTeams && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingTeamSlot((prev) => (prev === 'local' ? null : 'local'))
+                    }
+                    title="Cambiar equipo local por otro de la tabla"
+                    aria-label="Cambiar equipo local"
+                    className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition active:scale-95 ${
+                      editingTeamSlot === 'local'
+                        ? 'bg-tdf-orange border-tdf-orange text-white'
+                        : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:border-tdf-orange/60'
+                    }`}
+                  >
+                    <Pencil size={12} />
+                  </button>
+                )}
+                <div className="text-right min-w-0">
+                  <span className="text-[10px] font-mono text-zinc-500 block leading-none mb-0.5">
+                    {seedLocal ? `Seed #${seedLocal}` : 'Local'}
+                  </span>
+                  <span className="text-xs sm:text-sm font-black text-white truncate block">
+                    {homeTeamName || 'Por definir'}
+                  </span>
+                </div>
+              </div>
+
+              <span className="px-2 py-0.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[10px] font-black text-zinc-500 shrink-0">
+                VS
               </span>
-              <span className="text-xs sm:text-sm font-black text-white truncate block">
-                {match.home_team?.name || 'Por definir'}
-              </span>
+
+              {/* VISITANTE */}
+              <div className="flex-1 flex items-center justify-start gap-1.5 min-w-0">
+                <div className="text-left min-w-0">
+                  <span className="text-[10px] font-mono text-zinc-500 block leading-none mb-0.5">
+                    {seedVisitante ? `Seed #${seedVisitante}` : 'Visitante'}
+                  </span>
+                  <span className="text-xs sm:text-sm font-black text-white truncate block">
+                    {awayTeamName || 'Por definir'}
+                  </span>
+                </div>
+                {canEditTeams && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingTeamSlot((prev) => (prev === 'visitante' ? null : 'visitante'))
+                    }
+                    title="Cambiar equipo visitante por otro de la tabla"
+                    aria-label="Cambiar equipo visitante"
+                    className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition active:scale-95 ${
+                      editingTeamSlot === 'visitante'
+                        ? 'bg-tdf-orange border-tdf-orange text-white'
+                        : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:border-tdf-orange/60'
+                    }`}
+                  >
+                    <Pencil size={12} />
+                  </button>
+                )}
+              </div>
             </div>
-            <span className="px-2 py-0.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[10px] font-black text-zinc-500 shrink-0">
-              VS
-            </span>
-            <div className="flex-1 text-left min-w-0">
-              <span className="text-[10px] font-mono text-zinc-500 block leading-none mb-0.5">
-                {match.seed_visitante ? `Seed #${match.seed_visitante}` : 'Visitante'}
-              </span>
-              <span className="text-xs sm:text-sm font-black text-white truncate block">
-                {match.away_team?.name || 'Por definir'}
-              </span>
-            </div>
+
+            {/* SELECTOR INLINE DE REEMPLAZO AL TOCAR EL LÁPIZ */}
+            {canEditTeams && editingTeamSlot && (
+              <div className="pt-2 border-t border-zinc-800/90 space-y-1.5 animate-in fade-in duration-150">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[10px] font-black uppercase tracking-wider text-tdf-orange">
+                    Reemplazar {editingTeamSlot === 'local' ? 'Local' : 'Visitante'} por otro equipo de la tabla
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setEditingTeamSlot(null)}
+                    className="text-[10px] font-bold text-zinc-400 hover:text-white"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+                <select
+                  value={(editingTeamSlot === 'local' ? homeTeamId : awayTeamId) || ''}
+                  onChange={(e) => handleSelectReplacementTeam(e.target.value)}
+                  className="w-full bg-zinc-900 border border-tdf-orange/50 focus:border-tdf-orange rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold text-white outline-none cursor-pointer"
+                >
+                  <option value="" disabled>
+                    Seleccionar equipo de la tabla...
+                  </option>
+                  {replacementOptions.map((opt) => {
+                    const blocked = opt.isOpponent || opt.isInOtherMatchSameRound;
+                    const suffix = opt.isCurrentSlotTeam
+                      ? ' (Actual)'
+                      : opt.isOpponent
+                      ? ' (Rival actual)'
+                      : opt.isInOtherMatchSameRound
+                      ? ' (Ya en otra llave)'
+                      : '';
+                    return (
+                      <option key={opt.id} value={opt.id} disabled={blocked}>
+                        #{opt.seed} · {opt.name} ({opt.pts} pts){suffix}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
+
+            {/* AVISO DE BLOQUEO SI EL PARTIDO YA ESTÁ CONFIRMADO */}
+            {!isDraft && (
+              <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-center gap-1.5 text-[10px] text-zinc-500">
+                <Lock size={11} className="shrink-0" />
+                <span>Partido confirmado: volvelo a Borrador si necesitás reemplazar un equipo.</span>
+              </div>
+            )}
+
+            {teamsChanged && isDraft && !editingTeamSlot && (
+              <div className="pt-1.5 border-t border-zinc-800/80 text-center text-[10px] font-bold text-amber-400">
+                Equipo modificado — guardá los cambios para aplicar el reemplazo.
+              </div>
+            )}
           </div>
 
           {/* FECHA Y HORA */}

@@ -454,3 +454,58 @@ export function getInitialPlayoffPhase(matches: PlayoffMatchNode[]): PlayoffPhas
 export function isPlayoffMatch(m: { es_playoff?: boolean | null }): boolean {
   return m?.es_playoff === true;
 }
+
+export interface ReplacementTeamOption {
+  id: string;
+  name: string;
+  seed: number;
+  pts: number;
+  isCurrentSlotTeam: boolean;
+  isOpponent: boolean;
+  isInOtherMatchSameRound: boolean;
+}
+
+/**
+ * Construye la lista de equipos de la tabla general disponibles para reemplazar
+ * un slot (local o visitante) de un partido de Play-Off en estado Borrador.
+ * Evita duplicados contra el rival del mismo partido o contra otras llaves de la misma ronda.
+ */
+export function getEligibleReplacementTeams(params: {
+  tablaGeneral: Array<{ id: string; name: string; pts?: number }>;
+  allPlayoffMatches: PlayoffMatchNode[];
+  targetMatch: PlayoffMatchNode;
+  slot: PlayoffSlot;
+  currentHomeTeamId: string | null;
+  currentAwayTeamId: string | null;
+}): ReplacementTeamOption[] {
+  const {
+    tablaGeneral,
+    allPlayoffMatches,
+    targetMatch,
+    slot,
+    currentHomeTeamId,
+    currentAwayTeamId,
+  } = params;
+
+  const currentSlotTeamId = slot === 'local' ? currentHomeTeamId : currentAwayTeamId;
+  const opponentTeamId = slot === 'local' ? currentAwayTeamId : currentHomeTeamId;
+
+  const teamsInOtherMatchesSameRound = new Set<string>();
+  for (const m of allPlayoffMatches) {
+    if (m.id === targetMatch.id) continue;
+    if (m.fase_playoff !== targetMatch.fase_playoff) continue;
+    if (m.status === 'cancelado') continue;
+    if (m.home_team_id) teamsInOtherMatchesSameRound.add(m.home_team_id);
+    if (m.away_team_id) teamsInOtherMatchesSameRound.add(m.away_team_id);
+  }
+
+  return tablaGeneral.map((team, idx) => ({
+    id: team.id,
+    name: team.name,
+    seed: idx + 1,
+    pts: Number(team.pts ?? 0),
+    isCurrentSlotTeam: team.id === currentSlotTeamId,
+    isOpponent: team.id === opponentTeamId,
+    isInOtherMatchSameRound: teamsInOtherMatchesSameRound.has(team.id),
+  }));
+}

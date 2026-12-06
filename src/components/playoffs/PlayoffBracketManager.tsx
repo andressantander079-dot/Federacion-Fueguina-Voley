@@ -386,14 +386,31 @@ export default function PlayoffBracketManager({
     cancha_id: string | null;
     cantidad_sets: 3 | 5;
     confirmNow: boolean;
+    home_team_id?: string | null;
+    seed_local?: number | null;
+    away_team_id?: string | null;
+    seed_visitante?: number | null;
   }) => {
     clearFeedback();
+    const targetMatch = playoffMatches.find((m) => m.id === payload.matchId);
     const updateData: Record<string, any> = {
       scheduled_time: payload.scheduled_time,
       court_name: payload.court_name || null,
       cancha_id: payload.cancha_id,
       cantidad_sets: payload.cantidad_sets,
     };
+
+    // Regla estricta (Opción 2): solo permitir cambio de equipos si el partido está en Borrador
+    if (targetMatch?.status === 'borrador') {
+      if (payload.home_team_id !== undefined) {
+        updateData.home_team_id = payload.home_team_id;
+        updateData.seed_local = payload.seed_local ?? null;
+      }
+      if (payload.away_team_id !== undefined) {
+        updateData.away_team_id = payload.away_team_id;
+        updateData.seed_visitante = payload.seed_visitante ?? null;
+      }
+    }
 
     if (payload.confirmNow) {
       updateData.status = 'programado';
@@ -410,7 +427,7 @@ export default function PlayoffBracketManager({
     setSuccessBanner(
       payload.confirmNow
         ? 'Partido confirmado: quedó habilitado para Designaciones de Árbitros y visible en el Portal Público.'
-        : 'Logística guardada correctamente.'
+        : 'Cambios guardados correctamente.'
     );
     onRefresh();
   };
@@ -892,11 +909,13 @@ export default function PlayoffBracketManager({
         </div>
       )}
 
-      {/* MODAL: EDICIÓN LOGÍSTICA */}
+      {/* MODAL: EDICIÓN LOGÍSTICA Y REEMPLAZO DE EQUIPOS EN BORRADOR */}
       <PlayoffMatchEditModal
         match={editingMatch}
         defaultBestOfSets={defaultBestOfSets}
         courtSuggestions={courtSuggestions}
+        tablaGeneral={tablaGeneral}
+        allPlayoffMatches={playoffMatches}
         onClose={() => setEditingMatch(null)}
         onSave={handleSaveLogistics}
       />
