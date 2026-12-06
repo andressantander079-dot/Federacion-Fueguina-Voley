@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildPlayoffBracketPlan,
+  getEligibleReplacementTeams,
   hasStartedPlayoffMatches,
   PlayoffMatchNode,
 } from '@/lib/playoffBracket';
@@ -261,5 +262,80 @@ describe('Motor de Tournament Bracket (Play-Offs)', () => {
     expect(getLivePlayoffStageLabel({ fase_playoff: 'tercer_puesto', round: '3er y 4to Puesto' })).toBe('3ER Y 4TO PUESTO');
     expect(getLivePlayoffStageLabel({ fase_playoff: 'final', round: 'Final' })).toBe('FINAL');
     expect(getLivePlayoffStageLabel({ fase_playoff: null, round: 'Fecha 5' })).toBeNull();
+  });
+
+  it('calcula los equipos elegibles de la tabla para reemplazar a un clasificado sin duplicar rivales ni otras llaves', () => {
+    const tabla = [
+      { id: 't1', name: 'Club 1', pts: 24 },
+      { id: 't2', name: 'Club 2', pts: 21 },
+      { id: 't3', name: 'Club 3', pts: 18 },
+      { id: 't4', name: 'Club 4', pts: 15 },
+      { id: 't5', name: 'Club 5', pts: 12 },
+      { id: 't6', name: 'Club 6', pts: 9 },
+    ];
+
+    const sf1: PlayoffMatchNode = {
+      id: 'sf1',
+      tournament_id: 'torneo-1',
+      category_id: 'cat-1',
+      round: 'Semifinales - Llave 1',
+      es_playoff: true,
+      fase_playoff: 'semifinal',
+      ronda_playoff_numero: 3,
+      orden_llave: 1,
+      siguiente_partido_ganador_id: 'fin',
+      slot_siguiente_ganador: 'local',
+      siguiente_partido_perdedor_id: null,
+      slot_siguiente_perdedor: null,
+      cantidad_sets: 3,
+      es_bye: false,
+      seed_local: 1,
+      seed_visitante: 4,
+      home_team_id: 't1',
+      away_team_id: 't4',
+      status: 'borrador',
+      scheduled_time: null,
+      court_name: null,
+      home_score: 0,
+      away_score: 0,
+    };
+
+    const sf2: PlayoffMatchNode = {
+      ...sf1,
+      id: 'sf2',
+      round: 'Semifinales - Llave 2',
+      orden_llave: 2,
+      slot_siguiente_ganador: 'visitante',
+      seed_local: 2,
+      seed_visitante: 3,
+      home_team_id: 't2',
+      away_team_id: 't3',
+    };
+
+    const opts = getEligibleReplacementTeams({
+      tablaGeneral: tabla,
+      allPlayoffMatches: [sf1, sf2],
+      targetMatch: sf2,
+      slot: 'visitante',
+      currentHomeTeamId: 't2',
+      currentAwayTeamId: 't3',
+    });
+
+    // t1 y t4 están en sf1 (otra llave de la misma ronda)
+    expect(opts.find((o) => o.id === 't1')?.isInOtherMatchSameRound).toBe(true);
+    expect(opts.find((o) => o.id === 't4')?.isInOtherMatchSameRound).toBe(true);
+    // t2 es el rival actual en sf2
+    expect(opts.find((o) => o.id === 't2')?.isOpponent).toBe(true);
+    // t3 es el equipo actual del slot visitante
+    expect(opts.find((o) => o.id === 't3')?.isCurrentSlotTeam).toBe(true);
+    // t5 y t6 (siguientes en la tabla) están 100% libres con sus seeds #5 y #6
+    const t5 = opts.find((o) => o.id === 't5')!;
+    expect(t5.seed).toBe(5);
+    expect(t5.isOpponent).toBe(false);
+    expect(t5.isInOtherMatchSameRound).toBe(false);
+    const t6 = opts.find((o) => o.id === 't6')!;
+    expect(t6.seed).toBe(6);
+    expect(t6.isOpponent).toBe(false);
+    expect(t6.isInOtherMatchSameRound).toBe(false);
   });
 });
